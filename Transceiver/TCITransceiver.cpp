@@ -1200,7 +1200,8 @@ quint32 TCITransceiver::writeAudioData (float * data, qint32 maxSize)
           }
           if (!continuous) {
             frame_counts << m_receiveAudioProducer.frames ();
-            audio << m_receiveAudioProducer.capture (m_receiveAudioProducer.frames (), m_period);
+            audio << m_receiveAudioProducer.capture (m_receiveAudioProducer.frames (), m_period,
+                                                      now - mstr);
           }
           m_bufferPos = 0;
         }
@@ -1217,7 +1218,8 @@ quint32 TCITransceiver::writeAudioData (float * data, qint32 maxSize)
               || continuousNotify;
           } else {
             frame_counts << m_receiveAudioProducer.frames ();
-            audio << m_receiveAudioProducer.capture (m_receiveAudioProducer.frames (), m_period);
+            audio << m_receiveAudioProducer.capture (m_receiveAudioProducer.frames (), m_period,
+                                                      now - mstr);
           }
           m_bufferPos = 0;
         }

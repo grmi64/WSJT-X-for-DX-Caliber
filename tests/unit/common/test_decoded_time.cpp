@@ -15,6 +15,18 @@ class TestDecodedTime final : public QObject
   Q_OBJECT
 
 private slots:
+  void usesFullCapturedUtcAndHandlesFractionalSlots ()
+  {
+    QDate const date {2027, 1, 1};
+    QDateTime const first {date, {0, 0}, Qt::UTC};
+    auto const oddFt4 = first.addMSecs (7500);
+    QCOMPARE (DecodedTime::slotSpotTime ("000000", first, 15000), first);
+    QCOMPARE (DecodedTime::slotSpotTime ("000007", oddFt4, 7500), first.addSecs (8));
+    QVERIFY (!DecodedTime::slotSpotTime ("000008", oddFt4, 7500).isValid ());
+    QVERIFY (!DecodedTime::slotSpotTime ("000007", first.addSecs (7), 7500).isValid ());
+    QVERIFY (!DecodedTime::slotSpotTime ("000000", {}, 15000).isValid ());
+  }
+
   void acceptsFourAndSixDigitTimes()
   {
     auto const fourDigitExpected = QDateTime {QDate {2026, 8, 17}, QTime {12, 34}, Qt::UTC};

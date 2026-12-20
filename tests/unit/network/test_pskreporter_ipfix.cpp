@@ -1,6 +1,7 @@
 #include <QtTest>
 
 #include "Network/PSKReporterIPFIX.hpp"
+#include "Network/DecodedTime.hpp"
 
 namespace
 {
@@ -84,6 +85,47 @@ class TestPSKReporterIPFIX final
   Q_OBJECT
 
 private slots:
+  void encodesCapturedSlotRatherThanNextSlotOrExportTime ()
+  {
+    QDate const midnight {2027, 1, 1};
+    QDateTime const exportTime {midnight, {0, 2}, Qt::UTC};
+    auto const exportSeconds = quint32 (exportTime.toSecsSinceEpoch ());
+    for (auto const& mode : {QString {"FT8"}, QString {"FT4"}})
+      {
+        int const period = mode == "FT8" ? 15000 : 7500;
+        QDateTime const slot {midnight.addDays (-1),
+          mode == "FT8" ? QTime {23, 59, 30} : QTime {23, 59, 52, 500}, Qt::UTC};
+        auto const label = mode == "FT8" ? QString {"235930"} : QString {"235952"};
+        auto report = spot (1);
+        report.mode = mode;
+        report.time = DecodedTime::slotSpotTime (label, slot, period);
+        auto const wireTime = mode == "FT8" ? slot : slot.addMSecs (500);
+        QCOMPARE (report.time, wireTime);
+        QVERIFY (!DecodedTime::slotSpotTime ("000000", slot, period).isValid ());
+        auto const packets = buildUdpPackets (receiver (), {report}, true, 1, 2, exportSeconds);
+        QCOMPARE (packets.size (), 1);
+        auto const& packet = packets.front ().payload;
+        QCOMPARE (u32 (packet, 4), exportSeconds);
+        int offset = 16;
+        while (offset + 4 <= packet.size () && u16 (packet, offset) != 0x50e3)
+          {
+            auto const length = u16 (packet, offset + 2);
+            QVERIFY (length >= 4);
+            offset += length;
+          }
+        QVERIFY (offset + 4 < packet.size ());
+        offset += 4;
+        offset += 1 + quint8 (packet[offset]); // callsign
+        offset += 6; // frequency and SNR
+        QCOMPARE (packet.mid (offset + 1, quint8 (packet[offset])), mode.toLatin1 ());
+        offset += 1 + quint8 (packet[offset]); // mode
+        offset += 1 + quint8 (packet[offset]); // locator
+        ++offset; // informationSource
+        QVERIFY (offset + 4 <= packet.size ());
+        QCOMPARE (u32 (packet, offset), quint32 (wireTime.toSecsSinceEpoch ()));
+      }
+  }
+
   void splitsManySpotsIntoBoundedUdpPayloads ()
   {
     QList<PSKReporterIPFIX::Spot> spots;

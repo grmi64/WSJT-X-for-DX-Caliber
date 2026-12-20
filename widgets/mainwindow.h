@@ -1614,6 +1614,7 @@ private:
   QDateTime m_dateTimeSentTx3;
   QDateTime m_dateTimeRcvdRR73;
   QDateTime m_dateTimeSeqStart;        //Nominal start time of Rx sequence about to be decoded
+  QDateTime m_completedDigitalSlot;
 
   std::unique_ptr<DecoderBackend> m_decoderBackend;
   QString m_QSOText;

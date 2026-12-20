@@ -39,6 +39,7 @@ namespace
     capture->payload.metadata = {period, period + 1000, 2, 170000};
     capture->payload.samples[0] = firstSample;
     pending->context.mode = "FT8";
+    pending->context.sequenceStart = QDateTime::fromMSecsSinceEpoch (period * 15000, Qt::UTC);
     pending->context.periodFrequency = 14074000;
     pending->context.band = "20m";
     pending->context.multithreadFt8 = true;
@@ -169,17 +170,20 @@ void TestFt8MtdDecodeCoordinator::slowEarlyDecodeRetainsAndPublishesFinalOnce ()
 void TestFt8MtdDecodeCoordinator::receiveRolloverRetainsPendingFinal ()
 {
   FakeBackend backend;
-  backend.startEarly (Stage::EarlyOne, 100, 1);
-  QCOMPARE (backend.submitFinal (100, 120000, 17), Action::DeferFinal);
-  backend.currentContext.sequenceStart = QDateTime::fromMSecsSinceEpoch (1515000);
+  QDateTime const slot {{2026, 12, 31}, {23, 59, 30}, Qt::UTC};
+  auto const period = slot.toMSecsSinceEpoch () / 15000;
+  backend.startEarly (Stage::EarlyOne, period, 1);
+  QCOMPARE (backend.submitFinal (period, 235930, 17), Action::DeferFinal);
+  backend.currentContext.sequenceStart = slot.addSecs (45);
 
   backend.completeAndDrain ();
 
-  QVERIFY (backend.publishedPeriods == std::vector<qint64> ({100, 100}));
-  QCOMPARE (backend.publishedNutcs.back (), 120000);
+  QVERIFY (backend.publishedPeriods == std::vector<qint64> ({period, period}));
+  QCOMPARE (backend.publishedNutcs.back (), 235930);
+  QCOMPARE (backend.publishedContext.sequenceStart, slot);
   QCOMPARE (backend.publishedFirstSamples.back (), short {17});
-  QCOMPARE (backend.publishedMetadata.input_id, int64_t {100});
-  QCOMPARE (backend.publishedMetadata.analysis_id, int64_t {1100});
+  QCOMPARE (backend.publishedMetadata.input_id, int64_t {period});
+  QCOMPARE (backend.publishedMetadata.analysis_id, int64_t {period + 1000});
   QCOMPARE (backend.publishedMetadata.attempt_no, int32_t {2});
   QCOMPARE (backend.publishedMetadata.valid_samples, int32_t {170000});
   QVERIFY (!backend.coordinator.hasPending ());

@@ -44,6 +44,21 @@ namespace
 
 namespace DecodedTime
 {
+  QDateTime slotSpotTime(QString const& encodedTime, QDateTime const& slotStart,
+                         int periodMilliseconds)
+  {
+    if (!slotStart.isValid() || periodMilliseconds <= 0
+        || slotStart.toMSecsSinceEpoch() % periodMilliseconds != 0) {
+      return {};
+    }
+    auto const utc = slotStart.toUTC();
+    // The decoder label truncates half-seconds. IPFIX cannot encode them:
+    // use the first representable whole second inside the captured slot.
+    if (encodedTime != utc.time().toString(QStringLiteral("HHmmss"))) return {};
+    auto const milliseconds = utc.time().msec();
+    return milliseconds ? utc.addMSecs(1000 - milliseconds) : utc;
+  }
+
   QDateTime spotTime(QString const& encodedTime, QDateTime const& nowUtc,
                      double periodSeconds)
   {

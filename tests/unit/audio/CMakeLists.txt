@@ -124,6 +124,7 @@ set (receive_handoff_scenarios
     continuous_stop_flushes_only_captured_downsampled_audio
     continuous_mailbox_overrun_is_explicit_and_rearms_notification
     downsamplersRetainIndependentHistory
+    capturedSlotStaysWithAudioAcrossMidnight
     producersRemainIsolatedAcrossSourceSwitch
     queued_prefix_without_reuse
     handoff_rejects_gaps_and_disk_stale_work

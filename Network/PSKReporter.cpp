@@ -365,7 +365,9 @@ void PSKReporter::setLocalStation (QString const& call, QString const& gridSquar
 bool PSKReporter::addRemoteStation (QString const& call, QString const& grid, Radio::Frequency freq
                                      , QString const& mode, int snr, QDateTime qSpotTime)
 {
-  LOG_LOG_LOCATION (m_->logger_, trace, "call: " << qPrintable (call) << " grid: " << qPrintable (grid) << " freq: " << freq << " mode: " << qPrintable (mode) << " snr: " << snr);
+  LOG_LOG_LOCATION (m_->logger_, trace, "call: " << qPrintable (call) << " grid: " << qPrintable (grid) << " freq: " << freq << " mode: " << qPrintable (mode) << " snr: " << snr
+                    << " spot UTC: " << qPrintable (qSpotTime.toUTC ().toString (Qt::ISODateWithMs))
+                    << " flowStartSeconds: " << qSpotTime.toMSecsSinceEpoch () / 1000);
   m_->check_connection ();
   // remove any earlier spots of this call to reduce pskreporter load
 #ifdef DEBUGPSK

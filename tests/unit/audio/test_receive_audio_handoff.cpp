@@ -557,6 +557,26 @@ private Q_SLOTS:
     QVERIFY (actual == expected);
   }
 
+  void capturedSlotStaysWithAudioAcrossMidnight ()
+  {
+    QDateTime const midnight {{2027, 1, 1}, {0, 0}, Qt::UTC};
+    auto const nextSlot = midnight.toMSecsSinceEpoch ();
+    auto const previousSlot = nextSlot - 7500;
+    ReceiveAudioProducer producer;
+    QMutexLocker lock {&dec_data_mutex ()};
+    producer.reset (7.5);
+    producer.setFrames (block);
+    auto const original = producer.capture (block, 7.5, previousSlot);
+    producer.setFrames (committed);
+    auto const flushed = producer.capture (committed, 7.5);
+    producer.reset (7.5);
+    producer.setFrames (block);
+    auto const newSlot = producer.capture (block, 7.5, nextSlot);
+    QCOMPARE (original->slotStartUtcMs, previousSlot);
+    QCOMPARE (flushed->slotStartUtcMs, previousSlot);
+    QCOMPARE (newSlot->slotStartUtcMs, nextSlot);
+  }
+
   void producersRemainIsolatedAcrossSourceSwitch ()
   {
     ReceiveAudioProducer first;

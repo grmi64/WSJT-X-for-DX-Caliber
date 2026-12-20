@@ -305,7 +305,8 @@ qint64 Detector::writeData (char const * data, qint64 maxSize)
           }
           if (!continuous) {
             frame_counts << m_receiveAudioProducer.frames ();
-            audio << m_receiveAudioProducer.capture (m_receiveAudioProducer.frames (), m_period);
+            audio << m_receiveAudioProducer.capture (m_receiveAudioProducer.frames (), m_period,
+                                                      now_ms - mstr);
           }
           m_bufferPos = 0;
         }
@@ -322,7 +323,8 @@ qint64 Detector::writeData (char const * data, qint64 maxSize)
               || continuousNotify;
           } else {
             frame_counts << m_receiveAudioProducer.frames ();
-            audio << m_receiveAudioProducer.capture (m_receiveAudioProducer.frames (), m_period);
+            audio << m_receiveAudioProducer.capture (m_receiveAudioProducer.frames (), m_period,
+                                                      now_ms - mstr);
           }
           m_bufferPos = 0;
         }

@@ -24,6 +24,7 @@ struct ReceiveAudioBlock
   int periodFrames;
   std::vector<short> samples;
   std::shared_ptr<ReceiveAudioSourceState const> source;
+  qint64 slotStartUtcMs = -1;
   int end () const { return start + int (samples.size ()); }
   int sourceFrames () const { return source ? source->frames : 0; }
 };
@@ -61,6 +62,7 @@ public:
   {
     source_->epoch = receiveAudioEpochCounter ().fetch_add (1) + 1;
     capturedEnd_ = 0;
+    slotStartUtcMs_ = -1;
     auto const capacity = sizeof data_->d2 / sizeof data_->d2[0];
     auto const periodFrames = static_cast<std::size_t> (
       std::ceil (period * RX_SAMPLE_RATE));
@@ -68,11 +70,13 @@ public:
     setFrames (0);
   }
 
-  ReceiveAudio capture (int end, double period)
+  ReceiveAudio capture (int end, double period, qint64 slotStartUtcMs = -1)
   {
     static int const registered = qRegisterMetaType<ReceiveAudio> ("ReceiveAudio");
     (void) registered;
     auto block = std::make_shared<ReceiveAudioBlock> ();
+    if (slotStartUtcMs_ < 0) slotStartUtcMs_ = slotStartUtcMs;
+    block->slotStartUtcMs = slotStartUtcMs_;
     block->epoch = source_->epoch;
     block->start = capturedEnd_;
     block->periodFrames = std::min (NTMAX * RX_SAMPLE_RATE,
@@ -87,6 +91,7 @@ private:
   std::unique_ptr<dec_data_t> data_;
   std::shared_ptr<ReceiveAudioSourceState> source_;
   int capturedEnd_ = 0;
+  qint64 slotStartUtcMs_ = -1;
 };
 
 // GUI-owned assembly. Reject obsolete periods (their timestamps and settings

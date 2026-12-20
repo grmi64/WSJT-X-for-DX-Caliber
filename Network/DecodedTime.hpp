@@ -8,6 +8,8 @@ namespace DecodedTime
 {
   QDateTime spotTime (QString const& encodedTime, QDateTime const& nowUtc,
                       double periodSeconds);
+  QDateTime slotSpotTime (QString const& encodedTime, QDateTime const& slotStart,
+                          int periodMilliseconds);
 }
 
 #endif

@@ -5572,6 +5572,11 @@ void MainWindow::decode()                                       //decode()
 void MainWindow::decode (Ft8MtdDecodeCoordinator::Stage ft8Stage,
                          qint64 ft8Period)
 {
+  bool const timedDigital = !m_diskData && (m_mode == "FT8" || m_mode == "FT4");
+  auto const audioSlotMs = m_activeReceiveAudio ? m_activeReceiveAudio->slotStartUtcMs : -1;
+  auto const suppliedFt8Period = ft8Period;
+  if (ft8Period < 0 && timedDigital && m_mode == "FT8" && audioSlotMs >= 0)
+    ft8Period = audioSlotMs / 15000;
   if (ft8Period < 0) ft8Period = currentFt8DecodePeriod ();
   auto const scheduledFt8 = Ft8MtdDecodeCoordinator::Stage::None != ft8Stage;
   Ft8MtdDecodeCoordinator::Decision ft8Decision;
@@ -5655,7 +5660,23 @@ void MainWindow::decode (Ft8MtdDecodeCoordinator::Stage ft8Stage,
       && m_mode != "FST4" && m_mode != "FST4W") {
     dec_data.params.nutc=dec_data.params.nutc/100;
   }
-  if(dec_data.params.nagain==0 && dec_data.params.newdat==1 && (!m_diskData)) {
+  if (timedDigital) {
+    if (dec_data.params.newdat && audioSlotMs >= 0) {
+      m_dateTimeSeqStart = QDateTime::fromMSecsSinceEpoch (audioSlotMs, Qt::UTC);
+    } else if (dec_data.params.newdat && scheduledFt8 && suppliedFt8Period >= 0) {
+      // The synthetic live-audio test can submit its final pass after the block handler returns.
+      m_dateTimeSeqStart = QDateTime::fromMSecsSinceEpoch (suppliedFt8Period * 15000, Qt::UTC);
+    } else if (!dec_data.params.newdat && retained.available
+               && retained.mode == (m_mode == "FT8" ? 8 : 5)) {
+      m_dateTimeSeqStart = m_completedDigitalSlot;
+    } else {
+      m_dateTimeSeqStart = {};
+    }
+    if (m_dateTimeSeqStart.isValid()) {
+      auto const t = m_dateTimeSeqStart.time ();
+      dec_data.params.nutc = t.hour () * 10000 + t.minute () * 100 + t.second ();
+    }
+  } else if(dec_data.params.nagain==0 && dec_data.params.newdat==1 && (!m_diskData)) {
     if(m_mode=="Q65" and m_specOp==SpecOp::Q65_PILEUP) {
       m_q65PileupCopiedLastRxCall.clear();  // starting a decode pass over fresh audio
     }
@@ -5668,7 +5689,7 @@ void MainWindow::decode (Ft8MtdDecodeCoordinator::Stage ft8Stage,
       }
   }
 
-  if(m_nPick==1 and !m_diskData) {
+  if(m_nPick==1 and !m_diskData && !timedDigital) {
     QDateTime t=QDateTime::currentDateTimeUtc();
     int ihr=t.toString("hh").toInt();
     int imin=t.toString("mm").toInt();
@@ -5676,7 +5697,7 @@ void MainWindow::decode (Ft8MtdDecodeCoordinator::Stage ft8Stage,
     isec=isec - fmod(double(isec),m_TRperiod);
     dec_data.params.nutc=10000*ihr + 100*imin + isec;
   }
-  if(m_nPick==2) dec_data.params.nutc=m_nutc0;
+  if(m_nPick==2 && !timedDigital) dec_data.params.nutc=m_nutc0;
   dec_data.params.nQSOProgress = static_cast<int> (m_QSOProgress);
   dec_data.params.nfqso=m_wideGraph->rxFreq();
   dec_data.params.nftx = ui->TxFreqSpinBox->value ();
@@ -7911,6 +7932,9 @@ void MainWindow::readFromStdout()                             //readFromStdout
             m_activeJt9Decode.ft8Stage, m_activeJt9Decode.ft8Period);
           m_decoderCompletedSinceStart = true;
           completeBestSP (completedRequest);
+          m_completedDigitalSlot = !decodeContext.diskData
+              && (decodeContext.mode == "FT8" || decodeContext.mode == "FT4")
+            ? decodeContext.sequenceStart : QDateTime {};
           m_activeJt9Decode = {};
           finishDecodeUi ();
           endDecode (DecodeOwner::Jt9);
@@ -7952,10 +7976,17 @@ void MainWindow::pskPost (DecodedText const& decodedtext,
   auto const baseCall = Radio::base_callsign (context.myCall);
   if (context.diskData || !m_config.spot_to_psk_reporter() || decodedtext.isLowConfidence ()
       || (decodedtext.string().contains(baseCall) && decodedtext.string().contains(m_config.my_grid().left(4)))) return; // prevent self-spotting when running multiple instances
-  auto const qSpotTime = DecodedTime::spotTime(
-    decodedtext.string().section(' ', 0, 0),
-    QDateTime::currentDateTimeUtc(), context.trPeriod);
-  if (!qSpotTime.isValid()) return;
+  auto const utcLabel = decodedtext.string().section(' ', 0, 0);
+  auto const slotTimed = context.mode == "FT8" || context.mode == "FT4";
+  auto const qSpotTime = slotTimed
+    ? DecodedTime::slotSpotTime(utcLabel, context.sequenceStart, qRound(context.trPeriod * 1000.0))
+    : DecodedTime::spotTime(utcLabel, QDateTime::currentDateTimeUtc(), context.trPeriod);
+  if (!qSpotTime.isValid()) {
+    if (slotTimed)
+      qWarning () << "PSK Reporter skipped missing or mismatched receive slot"
+                << context.mode << utcLabel << context.sequenceStart;
+    return;
+  }
   QString msgmode=context.mode;
   QString deCall;
   QString grid;
