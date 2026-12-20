@@ -28,3 +28,24 @@ with the matching release. The dependency prefixes are `qt-prefix`, `boost-stati
 Review the bundled libraries, static dependencies, and their source and
 license notices before signing. Developer builds do not require the
 publisher's signing credentials.
+
+## Windows x64 portable preview
+
+The DX Caliber portable workflow on the Windows feature branch uses the
+Windows dependency recipes and the complete staged install. It checks the
+FT8 and FT4 decoders, captured receive times, delayed decoding and in-memory
+PSK Reporter packet construction. It also starts the extracted application
+and decoder with the compiler runtime directories removed from PATH.
+
+Check the ZIP against its SHA256 file, extract everything into a new
+directory, then open `bin\wsjtx.exe`. Keep the supporting folders together.
+The unsigned preview uses the Windows user profile for settings, logs and
+data under the separate WSJT-X DXC Beta 8 Test instance name. See BUILD.txt
+inside the ZIP for the exact revision and GitHub source link.
+
+For a local receive check, start listening in DX Caliber on 127.0.0.1 port
+2249. Confirm that same address and port under the primary UDP Server in
+WSJT-X Reporting. Use Rig None and an existing receive audio input. Leave
+Enable Tx, Tune, external spotting, uploads and Accept UDP requests off.
+Compare new live FT8 and FT4 decodes in each window. DX Caliber can exclude
+off-air playback, so file playback alone cannot verify live integration.
