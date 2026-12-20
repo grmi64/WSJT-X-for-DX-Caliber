@@ -144,7 +144,8 @@ jobs:
           update: true
           cache: ${{ !inputs.cold_build }}
           install: >-
-            git make tar curl zstd patch
+            git make tar curl zstd patch file python
+            mingw-w64-ucrt-x86_64-python
             mingw-w64-ucrt-x86_64-gcc
             mingw-w64-ucrt-x86_64-gcc-fortran
             mingw-w64-ucrt-x86_64-libgomp
@@ -167,6 +168,9 @@ jobs:
       # asciidoctor is a Ruby gem (no native MSYS2 package) — needed by
       # doc/CMakeLists.txt to build the WSJT-X user guide HTML referenced
       # by Help → Local User Guide.
+      - name: Check Python for the dependency recipes
+        run: python3 -c "import pathlib, sys; print(sys.executable)"
+
       - name: Install asciidoctor (Ruby gem)
         run: gem install asciidoctor --no-document
 
