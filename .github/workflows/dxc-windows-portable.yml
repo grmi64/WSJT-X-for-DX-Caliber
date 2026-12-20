@@ -1,0 +1,17 @@
+name: WSJT-X for DX Caliber Windows x64 portable
+on:
+  push:
+    branches: [feature/dxc-windows-x64]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  preview:
+    uses: ./.github/workflows/build-windows.yml
+    with:
+      portable: true
+      version: 3.3.0-beta8-dxc.8-win.${{ github.run_number }}.${{ github.run_attempt }}
+      hamlib_branch: "4.7.2"
+      artifact_retention_days: 14

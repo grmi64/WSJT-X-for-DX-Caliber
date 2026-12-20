@@ -3,6 +3,10 @@ name: Build Windows x86_64
 on:
   workflow_call:
     inputs:
+      portable:
+        description: "Build a DX Caliber portable preview with focused receive tests"
+        type: boolean
+        default: false
       version:
         description: "WSJT-X version string"
         required: true
@@ -121,7 +125,9 @@ jobs:
         shell: pwsh
         run: git config --global core.autocrlf false
 
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
 
       - name: Validate workflow inputs
         shell: bash
@@ -230,7 +236,11 @@ jobs:
           HAMLIB_PREFIX="${{ steps.windows-deps.outputs.hamlib_prefix }}"
           FFTW_PREFIX="${{ steps.windows-deps.outputs.fftw_prefix }}"
           . .github/scripts/fftw-version.sh
-          cmake -G "MSYS Makefiles" -S . -B wsjtx-build \
+          revision_args=()
+          if [ "${{ inputs.portable }}" = "true" ]; then
+            revision_args+=("-DWSJT_SOURCE_REVISION=$GITHUB_SHA")
+          fi
+          cmake "${revision_args[@]}" -G "MSYS Makefiles" -S . -B wsjtx-build \
             -DCMAKE_PREFIX_PATH="${BOOST_PREFIX};${HAMLIB_PREFIX}" \
             -DFFTW3_ROOT_DIR="${FFTW_PREFIX}" \
             -DFFTW3_INCLUDE_DIR="${FFTW_PREFIX}/include" \
@@ -285,7 +295,28 @@ jobs:
           path: .ccache
           key: ${{ steps.ccache.outputs.cache-primary-key }}
 
+      - name: Check FT8 and FT4 decoders, slot timing and in-memory IPFIX
+        if: inputs.portable
+        working-directory: wsjtx-build
+        run: |
+          set -euo pipefail
+          export PATH="${{ steps.windows-deps.outputs.fftw_prefix }}/bin:${{ steps.windows-deps.outputs.hamlib_prefix }}/bin:${PATH}"
+          export QT_QPA_PLATFORM=offscreen
+          export CASES='test_decoder_engine|test_decoder_engine_ft4|test_decoded_time|test_receive_audio_handoff|test_ft8_mtd_decode_coordinator|test_pskreporter_ipfix'
+          ctest --output-on-failure --no-tests=error -R "^($CASES)$" --output-junit ctest-results.xml
+          python3 - <<'PY'
+          import os
+          import xml.etree.ElementTree as ET
+          tests = ET.parse("ctest-results.xml")
+          for name in os.environ["CASES"].split("|"):
+              case = tests.find(f".//testcase[@name='{name}']")
+              if case is None or any(case.find(tag) is not None for tag in ("failure", "error", "skipped")):
+                  raise SystemExit(f"{name} did not pass")
+              print(f"{name} passed")
+          PY
+
       - name: Run tests
+        if: ${{ !inputs.portable }}
         id: ctest
         run: |
           # Tests that link wsjt_qt (e.g. test_jtty_txstream) pull in the
@@ -382,7 +413,40 @@ jobs:
           WORKSPACE=$(cygpath "${GITHUB_WORKSPACE}")
           .github/scripts/smoke-launch-windows.sh "${WORKSPACE}/stage-main/bin/jt9.exe" --help
 
+      - name: Package and verify portable x64 binaries
+        id: portable_zip
+        if: inputs.portable
+        shell: pwsh
+        run: python .github/scripts/dxc-windows-portable.py
+
+      - name: Start extracted WSJT-X and jt9 without build DLL paths
+        if: inputs.portable
+        run: |
+          set -euo pipefail
+          bin="$(cygpath "$GITHUB_WORKSPACE")/extracted preview/WSJT-X for DX Caliber/bin"
+          bash .github/scripts/smoke-launch-windows.sh "$bin/wsjtx.exe" --startup-smoke-test --rig-name CI-EXTRACTED
+          bash .github/scripts/smoke-launch-windows.sh "$bin/jt9.exe" --help
+
+      - name: Upload portable ZIP
+        if: inputs.portable
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          path: portable/${{ steps.portable_zip.outputs.name }}.zip
+          archive: false
+          if-no-files-found: error
+          retention-days: ${{ inputs.artifact_retention_days }}
+
+      - name: Upload portable checksum
+        if: inputs.portable
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          path: portable/${{ steps.portable_zip.outputs.name }}-SHA256.txt
+          archive: false
+          if-no-files-found: error
+          retention-days: ${{ inputs.artifact_retention_days }}
+
       - name: Package release tarballs
+        if: ${{ !inputs.portable }}
         run: |
           WORKSPACE=$(cygpath "${GITHUB_WORKSPACE}")
           .github/scripts/package-cli-tools.sh \
@@ -396,6 +460,7 @@ jobs:
             --out "${WORKSPACE}/release-tarballs"
 
       - name: Smoke-launch release tarballs (clean PATH)
+        if: ${{ !inputs.portable }}
         run: |
           WORKSPACE=$(cygpath "${GITHUB_WORKSPACE}")
           .github/scripts/smoke-release-tarballs.sh \
@@ -406,6 +471,7 @@ jobs:
             --dir "${WORKSPACE}/release-tarballs"
 
       - name: Audit release tarball runtime imports
+        if: ${{ !inputs.portable }}
         run: |
           audit_dir=$(mktemp -d)
           for archive in release-tarballs/*.tar.gz; do
@@ -422,6 +488,7 @@ jobs:
       # CMakeLists.txt:1989-1990 sets CPACK_GENERATOR=NSIS on WIN32 and
       # CPACK_MONOLITHIC_INSTALL=1 packages every install() target.
       - name: Package NSIS installer
+        if: ${{ !inputs.portable }}
         id: package_installer
         run: |
           cd wsjtx-build
@@ -472,6 +539,7 @@ jobs:
           if-no-files-found: warn
 
       - name: Verify installer has no Authenticode signature
+        if: ${{ !inputs.portable }}
         shell: pwsh
         run: |
           $installer = Get-Item "wsjtx-build/wsjtx-${{ inputs.version }}-win64.exe"
@@ -481,6 +549,7 @@ jobs:
           }
 
       - name: Upload installer artifact
+        if: ${{ !inputs.portable }}
         id: upload_installer
         uses: actions/upload-artifact@v7
         with:
@@ -489,6 +558,7 @@ jobs:
           retention-days: ${{ inputs.artifact_retention_days }}
 
       - name: Upload build artifacts
+        if: ${{ !inputs.portable }}
         uses: actions/upload-artifact@v7
         with:
           name: wsjtx-${{ inputs.version }}-windows-x86_64
@@ -499,6 +569,7 @@ jobs:
           retention-days: ${{ inputs.artifact_retention_days }}
 
       - name: Upload release tarballs
+        if: ${{ !inputs.portable }}
         uses: ./.github/actions/upload-release-tarballs
         with:
           version: ${{ inputs.version }}
