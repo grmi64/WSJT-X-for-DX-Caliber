@@ -120,9 +120,15 @@ for exe in "${images[@]}"; do
   )
 
   if [ -n "$win7_blocked_imports" ]; then
-    echo "::error::$exe imports Windows 8+ synchronization APIs that block Windows 7 compatibility:"
+    # Current UCRT64 winpthreads uses the Windows 8 synchronization API.
+    # Only the Windows 11 DXC portable preview may ship this dependency.
+    if [ "${DXC_WINDOWS_11_PREVIEW:-false}" = true ] && [ "$exe" = "$stage_bin/libwinpthread-1.dll" ]; then
+      echo "::notice::Windows 11 x64 preview uses modern synchronization in $exe"
+    else
+      echo "::error::$exe imports Windows 8+ synchronization APIs that block Windows 7 compatibility:"
+      fail=1
+    fi
     echo "$win7_blocked_imports"
-    fail=1
   fi
 
   high_risk=$(

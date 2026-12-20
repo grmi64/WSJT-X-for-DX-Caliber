@@ -49,11 +49,11 @@ def package():
                        "doc/BOOST-LICENSE.txt"):
             bundle.write(notice, ROOT + "/notices/" + Path(notice).name)
         bundle.writestr(ROOT + "/BUILD.txt",
-                        f"WSJT-X for DX Caliber {version} (Windows x64)\r\n"
+                        f"WSJT-X for DX Caliber {version} (Windows 11 x64)\r\n"
                         f"Source revision {revision}\r\n{source}\r\n"
                         "See notices/COPYING and AUTHORS for licensing and credits.\r\n")
         bundle.writestr(ROOT + "/START-HERE.txt",
-                        "Windows x64 unsigned development preview\r\n"
+                        "Windows 11 x64 unsigned development preview\r\n"
                         "Extract the entire ZIP into a new folder. Open bin\\wsjtx.exe.\r\n"
                         "Keep bin, plugins and share together. The DXC profile saves settings in Windows.\r\n"
                         "For receive testing, use Rig None, leave Enable Tx and Tune off,\r\n"

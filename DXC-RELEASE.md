@@ -29,7 +29,11 @@ Review the bundled libraries, static dependencies, and their source and
 license notices before signing. Developer builds do not require the
 publisher's signing credentials.
 
-## Windows x64 portable preview
+## Windows 11 x64 portable preview
+
+This preview targets Windows 11 x64. Its bundled winpthreads runtime uses
+synchronization APIs unavailable on Windows 7. The standard installer keeps
+its own compatibility checks.
 
 The DX Caliber portable workflow on the Windows feature branch uses the
 Windows dependency recipes and the complete staged install. It checks the

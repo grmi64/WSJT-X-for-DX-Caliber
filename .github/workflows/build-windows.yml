@@ -386,6 +386,8 @@ jobs:
           ls -la "${WORKSPACE}/stage-main/bin"
 
       - name: Audit staged runtime DLL imports
+        env:
+          DXC_WINDOWS_11_PREVIEW: ${{ inputs.portable && 'true' || 'false' }}
         run: |
           WORKSPACE=$(cygpath "${GITHUB_WORKSPACE}")
           test -f "${WORKSPACE}/stage-main/bin/map65.exe"
