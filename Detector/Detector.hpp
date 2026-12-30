@@ -63,6 +63,9 @@ private:
   unsigned m_frameRate;
   double   m_period;
   unsigned m_downSampleFactor;
+#ifdef DXC_WINDOWS_RX
+  unsigned const m_cardFactor = m_downSampleFactor;
+#endif
   qint32 m_samplesPerFFT;	// after any down sampling
   AudioStreamClock m_stream_clock;
   ReceiveAudioProducer m_receiveAudioProducer;

@@ -105,6 +105,9 @@ public:
   QDir writeable_data_dir () const;
 
   QAudioDeviceInfo const& audio_input_device () const;
+#ifdef DXC_WINDOWS_RX
+  int dxc_input () const;
+#endif
   AudioDevice::Channel audio_input_channel () const;
   QAudioDeviceInfo const& audio_output_device () const;
   AudioDevice::Channel audio_output_channel () const;

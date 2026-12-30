@@ -138,6 +138,9 @@ void SoundOutput::restart (QIODevice * source, TxEvidence::TxPlaybackContext con
                            qint64 period_offset_ms)
 {
   Q_UNUSED (period_offset_ms);
+#ifdef DXC_WINDOWS_RX
+  return; // Never open the transmit playback device in this preview.
+#endif
   if (m_stream)
     {
       disconnect (m_stream.data (), nullptr, this, nullptr);

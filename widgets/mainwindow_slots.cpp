@@ -128,6 +128,9 @@ void MainWindow::on_autoButton_clicked (bool checked)
 
 bool MainWindow::canEnableAutoTx (TxControlOrigin origin, TxEnableIntent intent) const
 {
+#ifdef DXC_WINDOWS_RX
+  return false;
+#endif
   if (origin == TxControlOrigin::Automatic
       && (m_pendingRigTune || rigTuneTimer.isActive () || m_config.radio_mode_yielded ())) return false;
   if (m_mode != "WSPR" && m_mode != "FST4W"
@@ -157,6 +160,9 @@ bool MainWindow::setAutoTxEnabled (bool checked, TxControlOrigin origin, TxEnabl
 
 bool MainWindow::installAutoTxEnabled (bool checked)
 {
+#ifdef DXC_WINDOWS_RX
+  if (checked) return false;
+#endif
   ui->autoButton->setChecked (checked);
   m_config.transceiver_tune (false);  // reset rig tuning
   if (checked) cancelWaitRetry (true);
@@ -537,6 +543,9 @@ void MainWindow::on_tuneButton_clicked (bool checked)
 
 void MainWindow::setTuneEnabled (bool checked, TxControlOrigin origin)
 {
+#ifdef DXC_WINDOWS_RX
+  if (checked) { ui->tuneButton->setChecked (false); return; }
+#endif
   if (checked) endQsoRepeat (QsoRepeatEnd::Superseded);
   cancelRigTune ();
   bool const recovering_mode = checked && !m_config.radio_mode_ready ();

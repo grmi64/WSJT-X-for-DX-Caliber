@@ -91,6 +91,9 @@ project (wsjtx
   )
 
 set (CMAKE_CXX_STANDARD 17)
+if (WIN32 AND DXC_WINDOWS_RX)
+  add_compile_definitions (DXC_WINDOWS_RX)
+endif ()
 set (CMAKE_CXX_STANDARD_REQUIRED ON)
 set (CMAKE_CXX_EXTENSIONS ON)
 
@@ -725,6 +728,13 @@ if (WSJT_BUILD_UTILS)
   add_executable (ft8sim lib/ft8/ft8sim.f90 lib/print_version.c ${jt9_VERSION_RESOURCES})
   wsjt_link_common_fortran (ft8sim)
   wsjt_add_simulator_usage_test (ft8sim "Usage:[ ]+ft8sim")
+endif ()
+
+if (WSJT_ENABLE_TESTS AND WIN32 AND DXC_WINDOWS_RX)
+  add_executable (test_dxc_receive tests/unit/audio/test_dxc_receive.cpp)
+  target_include_directories (test_dxc_receive PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+  target_link_libraries (test_dxc_receive Qt5::Network)
+  add_test (NAME test_dxc_receive COMMAND test_dxc_receive)
 endif ()
 
 if (WSJT_ENABLE_TESTS)

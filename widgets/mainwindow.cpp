@@ -711,6 +711,10 @@ MainWindow::MainWindow(QDir const& temp_directory,
   programStart = true;
   qApp->setFont (m_config.text_font ());
   ui->setupUi(this);
+#ifdef DXC_WINDOWS_RX
+  ui->autoButton->hide ();
+  ui->tuneButton->hide ();
+#endif
   ui->pbBestSP->setStatusTip (ui->pbBestSP->accessibleDescription ());
   updateJttySendButton ();
   ui->Tx_Message->setToolTip (tr ("Ctrl+K sends now (one-shot). Alt+J starts a live session that keeps sending as you type, until Alt+K signs off. Ctrl+Shift+K clears the box. Ctrl+H inserts a chat opener. Ctrl+Up and Ctrl+Down recall earlier overs. Ctrl+= and Ctrl+- change the JTTY font size; Ctrl+0 restores it."));
@@ -8989,6 +8993,9 @@ void MainWindow::useNextCall()
 
 bool MainWindow::startTx2()
 {
+#ifdef DXC_WINDOWS_RX
+  return false;
+#endif
   if (!m_config.radio_mode_ready ()) return false;
   if (jttyDrainInProgress()) return false;
   bool const jtty = m_jttyTxLifecycle.active () && !m_tune;
@@ -9336,6 +9343,13 @@ void MainWindow::startSoundcardInputStream ()
 {
   m_rx_audio_buffer_frames_active = rxAudioBufferFrames ();
   m_rx_audio_buffer_restart_pending = false;
+#ifdef DXC_WINDOWS_RX
+  if (auto input = qobject_cast<SoundInput *> (m_soundInput))
+    {
+      int const channel = m_config.dxc_input ();
+      QMetaObject::invokeMethod (input, [input, channel] { input->selectDxc (channel); }, Qt::QueuedConnection);
+    }
+#endif
   Q_EMIT startAudioInputStream (m_config.audio_input_device ()
                                 , m_rx_audio_buffer_frames_active
                                 , m_detector, m_downSampleFactor
@@ -11702,8 +11716,10 @@ void MainWindow::WSPR_config(bool b)
   updateJttyQsoFieldsVisibility();
   if (jtty) updateJttySentExchange();
   if (ui->Tx_Message->font () != jttyDisplayFont ()) setDecodedTextFont (jttyDisplayFont ());
+#ifndef DXC_WINDOWS_RX
   ui->autoButton->setEnabled(!jtty);
   ui->autoButton->setVisible(!jtty);
+#endif
   ui->rh_decodes_widget->setVisible(!b);     // UR disable for AL + widescreen version
   ui->controls_stack_widget->setCurrentIndex (b && m_mode != "Echo" ? 2 : 0);
   if(m_mode=="Echo") ui->controls_stack_widget->setCurrentIndex(3);
@@ -12860,6 +12876,9 @@ void MainWindow::dispatchTxRequest (TxEvidence::TxRequest const& request)
 
 void MainWindow::transmit (double snr)
 {
+#ifdef DXC_WINDOWS_RX
+  return;
+#endif
   bool const jttyTx = m_jttyTxLifecycle.active () && !m_tune
     && jttyTxCommittedSamples () > 0;
   qint64 const jttyCommittedSamples = jttyTxCommittedSamples ();

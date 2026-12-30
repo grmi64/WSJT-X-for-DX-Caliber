@@ -242,7 +242,7 @@ jobs:
           . .github/scripts/fftw-version.sh
           revision_args=()
           if [ "${{ inputs.portable }}" = "true" ]; then
-            revision_args+=("-DWSJT_SOURCE_REVISION=$GITHUB_SHA")
+            revision_args+=("-DWSJT_SOURCE_REVISION=$GITHUB_SHA" "-DDXC_WINDOWS_RX=ON")
           fi
           cmake "${revision_args[@]}" -G "MSYS Makefiles" -S . -B wsjtx-build \
             -DCMAKE_PREFIX_PATH="${BOOST_PREFIX};${HAMLIB_PREFIX}" \
@@ -306,7 +306,7 @@ jobs:
           set -euo pipefail
           export PATH="${{ steps.windows-deps.outputs.fftw_prefix }}/bin:${{ steps.windows-deps.outputs.hamlib_prefix }}/bin:${PATH}"
           export QT_QPA_PLATFORM=offscreen
-          export CASES='test_decoder_engine|test_decoder_engine_ft4|test_decoded_time|test_receive_audio_handoff|test_ft8_mtd_decode_coordinator|test_pskreporter_ipfix'
+          export CASES='test_dxc_receive|test_decoder_engine|test_decoder_engine_ft4|test_decoded_time|test_receive_audio_handoff|test_ft8_mtd_decode_coordinator|test_pskreporter_ipfix'
           ctest --output-on-failure --no-tests=error -R "^($CASES)$" --output-junit ctest-results.xml
           python3 - <<'PY'
           import os

@@ -96,6 +96,35 @@ void SoundInput::start(QAudioDeviceInfo const& device, int framesPerBuffer, Audi
   Q_ASSERT (sink);
 
   stop ();
+#ifdef DXC_WINDOWS_RX
+  if (dxcChannel_)
+    {
+      m_sink = sink;
+      if (!sink->initialize (QIODevice::WriteOnly, AudioDevice::Mono))
+        {
+          Q_EMIT error (tr ("Cannot open the DX Caliber decoder input."));
+          return;
+        }
+      AudioStreamDescriptor d;
+      d.sample_rate_hz = 12000;
+      d.channel_count = 1;
+      d.channel_layout = AudioStreamDescriptor::ChannelLayout::Mono;
+      d.sample_size_bits = 16;
+      d.sample_encoding = AudioStreamDescriptor::SampleEncoding::SignedInteger;
+      d.byte_order = AudioStreamDescriptor::ByteOrder::LittleEndian;
+      d.clock_domain = AudioStreamDescriptor::ClockDomain::DeviceClock;
+      d.timing_evidence = AudioStreamDescriptor::TimingEvidence::PositionCountable;
+      d.can_report_discontinuities = true;
+      setStreamDescriptor (d);
+      dxc_.reset (new DxcReceive (dxcChannel_, [this] (QByteArray const& pcm) {
+          if (m_sink) m_sink->write (pcm);
+        }, [this] {
+          if (m_sink) { m_sink->inputInterrupted (); m_sink->reset (); }
+        }));
+      dxc_->start ();
+      return;
+    }
+#endif
 
   if (device.isNull ())
     {
@@ -160,6 +189,9 @@ void SoundInput::start(QAudioDeviceInfo const& device, int framesPerBuffer, Audi
 
 void SoundInput::suspend ()
 {
+#ifdef DXC_WINDOWS_RX
+  if (dxc_) dxc_->stop ();
+#endif
   if (m_stream)
     {
 //      m_stream->suspend ();
@@ -171,6 +203,9 @@ void SoundInput::suspend ()
 
 void SoundInput::resume ()
 {
+#ifdef DXC_WINDOWS_RX
+  if (dxc_ && m_sink) { m_sink->reset (); dxc_->start (); return; }
+#endif
 //  qDebug() << "Resume" << fmod(0.001*QDateTime::currentMSecsSinceEpoch(),6.0);
   if (m_sink)
     {
@@ -261,6 +296,9 @@ void SoundInput::reset (bool report_dropped_frames)
 
 void SoundInput::stop()
 {
+#ifdef DXC_WINDOWS_RX
+  dxc_.reset ();
+#endif
   if (m_stream)
     {
       m_stream->stop ();

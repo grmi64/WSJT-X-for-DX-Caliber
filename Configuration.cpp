@@ -188,6 +188,10 @@
 #include <QFont>
 #include <QFontDialog>
 #include <QComboBox>
+#ifdef DXC_WINDOWS_RX
+#include "Audio/DxcReceive.hpp"
+#include <QGridLayout>
+#endif
 #include <QScopedValueRollback>
 #include <QScopedPointer>
 #include <QSignalBlocker>
@@ -980,6 +984,10 @@ private:
   Cloudlog cloudlog_;
 
   bool restart_sound_input_device_;
+#ifdef DXC_WINDOWS_RX
+  QComboBox * dxc_source_ = nullptr;
+  int dxc_input_ = 0;
+#endif
   bool restart_sound_output_device_;
   bool restart_tci_device_;
 
@@ -1307,6 +1315,9 @@ int Configuration::exec () {return m_->exec ();}
 bool Configuration::is_active () const {return m_->isVisible ();}
 
 QAudioDeviceInfo const& Configuration::audio_input_device () const {return m_->audio_input_device_;}
+#ifdef DXC_WINDOWS_RX
+int Configuration::dxc_input () const {return m_->dxc_input_;}
+#endif
 AudioDevice::Channel Configuration::audio_input_channel () const {return m_->audio_input_channel_;}
 QAudioDeviceInfo const& Configuration::audio_output_device () const {return m_->audio_output_device_;}
 AudioDevice::Channel Configuration::audio_output_channel () const {return m_->audio_output_channel_;}
@@ -1647,6 +1658,9 @@ void Configuration::transceiver_mode (MODE mode)
 
 void Configuration::transceiver_ptt (bool on)
 {
+#ifdef DXC_WINDOWS_RX
+  if (on) return;
+#endif
   LOG_TRACE (on << ' ' << m_->cached_rig_state_);
   if (!m_->can_control_rig ("transceiver_ptt")) return;
   m_->transceiver_ptt (on);
@@ -1661,6 +1675,9 @@ void Configuration::transceiver_audio (bool on)
 
 void Configuration::transceiver_tune (bool on)
 {
+#ifdef DXC_WINDOWS_RX
+  if (on) return;
+#endif
   LOG_TRACE (on << ' ' << m_->cached_rig_state_);
   if (!m_->can_control_rig ("transceiver_tune")) return;
   m_->transceiver_tune (on);
@@ -1722,6 +1739,9 @@ void Configuration::transceiver_blocksize (qint32 blocksize)
 
 void Configuration::transceiver_modulator_start (TxEvidence::TxRequest request)
 {
+#ifdef DXC_WINDOWS_RX
+  return;
+#endif
 #if WSJT_TRACE_CAT
   qDebug () << "Configuration::transceiver_modulator_start:" << request.symbols_length << m_->cached_rig_state_;
 #endif
@@ -2463,6 +2483,22 @@ Configuration::impl::impl (Configuration * self, QNetworkAccessManager * network
   {
     PerformanceTrace::Phase ui_setup {"configuration.ui_setup"};
     ui_->setupUi (this);
+#ifdef DXC_WINDOWS_RX
+    dxc_source_ = new QComboBox (ui_->soundcard_group_box);
+    dxc_source_->setObjectName ("dxcReceiveSource");
+    dxc_source_->addItems ({tr ("Windows soundcard (USB)"), tr ("DX Caliber Main A"), tr ("DX Caliber Sub B")});
+    auto caption = new QLabel (tr ("Receive from"), ui_->soundcard_group_box);
+    caption->setBuddy (dxc_source_);
+    ui_->gridLayout_6->addWidget (caption, 0, 0);
+    ui_->gridLayout_6->addWidget (dxc_source_, 0, 1, 1, 4);
+    dxc_source_->setToolTip (tr ("Start WSJT-X audio in DX Caliber Connections. Main A is recommended for CAT. Sub B needs Sub RX on. PC volume and Solo do not affect decoding."));
+    connect (dxc_source_, QOverload<int>::of (&QComboBox::currentIndexChanged), this, [this] (int index) {
+      ui_->sound_input_combo_box->setEnabled (!index);
+      ui_->sound_input_channel_combo_box->setEnabled (!index);
+    });
+    ui_->test_PTT_push_button->hide ();
+    ui_->soundcard_group_box->setTitle (tr ("Receive only · TX disabled"));
+#endif
   }
 
   ui_->language_combo_box->addItem (tr ("System default"), QString {});
@@ -3416,6 +3452,9 @@ void Configuration::impl::initialize_models ()
     SettingsGroup g {settings_, "Configuration"};
     find_audio_devices ();
   }
+#ifdef DXC_WINDOWS_RX
+  dxc_source_->setCurrentIndex (dxc_input_);
+#endif
   auto pal = ui_->callsign_line_edit->palette ();
   if (my_callsign_.isEmpty ())
     {
@@ -3669,6 +3708,13 @@ void Configuration::impl::read_settings ()
   LOG_INFO(QString{"Configuration Settings (%1)"}.arg(settings_->fileName()));
 
   use_default_geometry_ = !settings_->contains ("window/geometry");
+#ifdef DXC_WINDOWS_RX
+  // Do not displace an existing USB selection on upgrade.
+  int const recommended = settings_->value ("SoundInName").toString ().isEmpty ()
+    && !DxcReceive::endpoint ().isEmpty () ? 1 : 0;
+  dxc_input_ = settings_->value ("DxcInputV1", recommended).toInt ();
+  if (dxc_input_ < 0 || dxc_input_ > 2) dxc_input_ = 0;
+#endif
   if (!use_default_geometry_)
     {
       restoreGeometry (settings_->value ("window/geometry").toByteArray ());
@@ -4152,6 +4198,9 @@ void Configuration::impl::write_settings ()
   SettingsGroup g {settings_, "Configuration"};
 
   settings_->setValue ("MyCall", my_callsign_);
+#ifdef DXC_WINDOWS_RX
+  settings_->setValue ("DxcInputV1", dxc_input_);
+#endif
   settings_->setValue ("MyGrid", my_grid_);
   if (have_home_coordinates_)
     {
@@ -4716,6 +4765,9 @@ bool Configuration::impl::validate ()
     }
 
   if (ui_->sound_input_combo_box->currentIndex () < 0
+#ifdef DXC_WINDOWS_RX
+      && !dxc_source_->currentIndex ()
+#endif
       && next_audio_input_device_.isNull ())
     {
       find_tab (ui_->sound_input_combo_box);
@@ -4724,6 +4776,9 @@ bool Configuration::impl::validate ()
     }
 
   if (ui_->sound_input_channel_combo_box->currentIndex () < 0
+#ifdef DXC_WINDOWS_RX
+      && !dxc_source_->currentIndex ()
+#endif
       && next_audio_input_device_.isNull ())
     {
       find_tab (ui_->sound_input_combo_box);
@@ -4923,6 +4978,15 @@ void Configuration::impl::accept ()
   is_tci_ = rig_params_.rig_name.startsWith("TCI Cli");
   // Check to see whether SoundInThread must be restarted,
   // and save user parameters.
+#ifdef DXC_WINDOWS_RX
+  int const nextSource = dxc_source_->currentIndex ();
+  if (dxc_input_ != nextSource)
+    {
+      dxc_input_ = nextSource;
+      restart_sound_input_device_ = true;
+    }
+  if (!dxc_input_)
+#endif
   {
     auto const& selected_device = ui_->sound_input_combo_box->currentData ().value<audio_info_type> ().first;
     if (selected_device != next_audio_input_device_)
@@ -4939,6 +5003,9 @@ void Configuration::impl::accept ()
       }
   }
 
+#ifdef DXC_WINDOWS_RX
+  if (!dxc_input_)
+#endif
   if (next_audio_input_channel_ != static_cast<AudioDevice::Channel> (ui_->sound_input_channel_combo_box->currentIndex ()))
     {
       next_audio_input_channel_ = static_cast<AudioDevice::Channel> (ui_->sound_input_channel_combo_box->currentIndex ());
@@ -6130,6 +6197,10 @@ void Configuration::impl::on_cbEQSL_toggled (bool checked)
 
 void Configuration::impl::on_test_PTT_push_button_clicked (bool checked)
 {
+#ifdef DXC_WINDOWS_RX
+  ui_->test_PTT_push_button->setChecked (false);
+  return;
+#endif
   if (test_ptt_state_ != TestPttState::Idle || !checked)
     {
       bool const active = test_ptt_state_ == TestPttState::Active;
@@ -7671,6 +7742,9 @@ void Configuration::impl::send_transceiver (MODE mode)
 {
   if (mode != Transceiver::UNK && self_->hardware_split_recovery_pending ()) return;
   auto command = cached_rig_state_;
+#ifdef DXC_WINDOWS_RX
+  if (command.ptt () || command.tune ()) return;
+#endif
   command.mode (mode);
   auto const sequence = ++transceiver_command_number_;
   if (mode != Transceiver::UNK && !command.ptt ())

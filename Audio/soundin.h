@@ -10,6 +10,9 @@
 #include <QAudioInput>
 
 #include "Audio/AudioInputSource.hpp"
+#ifdef DXC_WINDOWS_RX
+#include "DxcReceive.hpp"
+#endif
 
 class QAudioDeviceInfo;
 class QAudioInput;
@@ -28,6 +31,9 @@ public:
   }
 
   ~SoundInput () override;
+#ifdef DXC_WINDOWS_RX
+  void selectDxc (int channel) { dxcChannel_ = channel; }
+#endif
 
   // sink must exist from the start call until the next start call or
   // stop call
@@ -48,6 +54,10 @@ private:
   void publishStreamDescriptor ();
 
   QScopedPointer<QAudioInput> m_stream;
+#ifdef DXC_WINDOWS_RX
+  int dxcChannel_ = 0;
+  QScopedPointer<DxcReceive> dxc_;
+#endif
   QPointer<AudioDevice> m_sink;
   qint64 cummulative_lost_usec_;
   QAudio::Error m_lastStreamError {QAudio::NoError};

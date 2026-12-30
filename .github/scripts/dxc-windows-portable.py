@@ -56,8 +56,11 @@ def package():
                         "Windows 11 x64 unsigned development preview\r\n"
                         "Extract the entire ZIP into a new folder. Open bin\\wsjtx.exe.\r\n"
                         "Keep bin, plugins and share together. The DXC profile saves settings in Windows.\r\n"
-                        "For receive testing, use Rig None, leave Enable Tx and Tune off,\r\n"
-                        "and turn off PSK Reporter, WSPR uploads and Accept UDP requests.\r\n"
+                        "Receive only. PTT, Tune and transmit audio are disabled.\r\n"
+                        "For DX Caliber Windows 63.1 select Direct K4 LAN and start WSJT-X audio in Connections.\r\n"
+                        "In Settings > Audio > Receive from select DX Caliber Main A or Sub B.\r\n"
+                        "Windows soundcard keeps USB available. Use Rig None or DX Lab Suite Commander.\r\n"
+                        "Turn off PSK Reporter, WSPR uploads and Accept UDP requests for testing.\r\n"
                         "Send primary UDP reports to 127.0.0.1 port 2249 for local DX Caliber.\r\n")
     check = Path("extracted preview")
     check.mkdir()

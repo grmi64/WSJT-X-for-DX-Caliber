@@ -161,6 +161,13 @@ void Detector::setStreamDescriptor (AudioStreamDescriptor descriptor)
 {
   endContinuousReception (JttyReceiveReason::SourceChanged);
   m_stream_clock.setDescriptor (descriptor);
+#ifdef DXC_WINDOWS_RX
+  // K4 PCM is already at the native detector rate. Restore the soundcard
+  // decimator and clear its FIR history whenever the source changes.
+  m_downSampleFactor = descriptor.sample_rate_hz == 12000 && descriptor.can_report_discontinuities
+    ? 1u : m_cardFactor;
+  m_downsampleState.fill (0);
+#endif
   m_last_period_offset_ms = -1;
   clear ();
 }
