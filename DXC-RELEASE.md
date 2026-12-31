@@ -36,7 +36,14 @@ For DX Caliber 68.1-catfix.1 and later, use DX Lab Suite Commander on
 The Windows receive-only client includes DATA-U on local Commander dial
 changes even when the previous band was already in DATA. DXC checks the
 new dial and changes Main A mode only if needed. Mode None leaves mode
-selection to the radio. Keep Enable Tx, Tune and Test PTT off.
+selection to the radio. Keep Enable Tx and Tune off.
+
+Windows 69.1 adds a dedicated test gesture for local DXC only. Keep the
+radio in TEST, isolate KEY OUT equipment and arm one WSJT-X test in DXC.
+Hold Settings → Radio → Test PTT briefly, then verify RX on the K4.
+This gesture never uses CmdTX or the audio modulator. Normal PTT stays off.
+Use PTT Method CAT, Data/Pkt, Split Operation None and 127.0.0.1.
+Do not enable tests with older DXC or a third-party Commander server.
 
 This preview targets Windows 11 x64. Its bundled winpthreads runtime uses
 synchronization APIs unavailable on Windows 7. The standard installer keeps

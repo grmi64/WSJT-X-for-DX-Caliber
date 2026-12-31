@@ -26,6 +26,12 @@ class DXLabSuiteCommanderTransceiver final
 public:
   static void register_transceivers (logger_type *, TransceiverFactory::Transceivers *, unsigned id);
 
+#ifdef DXC_WINDOWS_RX
+  // An explicit, momentary DXC test gesture. Never enter the normal PTT path.
+  void dxcTestPtt (bool down, qint64 pressed);
+  Q_SIGNAL void dxcTestNotice (QString message);
+#endif
+
   // takes ownership of wrapped Transceiver
   explicit DXLabSuiteCommanderTransceiver (logger_type *, std::unique_ptr<TransceiverBase> wrapped,
                                            QString const& address, bool use_for_ptt,

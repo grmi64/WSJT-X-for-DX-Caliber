@@ -190,6 +190,7 @@
 #include <QComboBox>
 #ifdef DXC_WINDOWS_RX
 #include "Audio/DxcReceive.hpp"
+#include "Transceiver/DXLabSuiteCommanderTransceiver.hpp"
 #include <QGridLayout>
 #endif
 #include <QScopedValueRollback>
@@ -987,6 +988,15 @@ private:
 #ifdef DXC_WINDOWS_RX
   QComboBox * dxc_source_ = nullptr;
   int dxc_input_ = 0;
+  qint64 dxc_press_ = 0;
+  Q_SIGNAL void dxcPtGesture (bool down, qint64 pressed);
+  void release_dxc_test ()
+  {
+    if (!dxc_press_) return;
+    Q_EMIT dxcPtGesture (false, dxc_press_);
+    dxc_press_ = 0;
+    ui_->test_PTT_push_button->setDown (false);
+  }
 #endif
   bool restart_sound_output_device_;
   bool restart_tci_device_;
@@ -2496,7 +2506,41 @@ Configuration::impl::impl (Configuration * self, QNetworkAccessManager * network
       ui_->sound_input_combo_box->setEnabled (!index);
       ui_->sound_input_channel_combo_box->setEnabled (!index);
     });
-    ui_->test_PTT_push_button->hide ();
+    auto test = ui_->test_PTT_push_button;
+    test->setCheckable (false);
+    test->setAutoRepeat (false);
+    test->setAutoDefault (false);
+    test->setToolTip (tr ("Arm one WSJT-X test in DX Caliber 69.1 first. Hold for up to 2 seconds. K4 TEST still keys KEY OUT. Isolate downstream gear."));
+    connect (test, &QPushButton::pressed, this, [this] {
+      auto const params = gather_rig_data ();
+      auto label = ui_->test_PTT_status_label;
+      label->show ();
+      if (!isActiveWindow () || !isVisible () || dxc_press_ || !rig_active_
+          || !cached_rig_state_.online () || tx_inhibit_active_
+          || params.rig_name != "DX Lab Suite Commander"
+          || params.ptt_type != TransceiverFactory::PTT_method_CAT
+          || params.split_mode != TransceiverFactory::split_mode_none
+          || !ui_->mode_data_radio_button->isChecked ()
+          || !params.network_port.trimmed ().startsWith ("127.0.0.1:")
+          || rig_restart_required (params, false))
+        {
+          label->setText (tr ("Apply local DX Lab Suite Commander, CAT, Data/Pkt and Split None first."));
+          return;
+        }
+      dxc_press_ = QDateTime::currentMSecsSinceEpoch ();
+      Q_EMIT dxcPtGesture (true, dxc_press_);
+      QTimer::singleShot (2000, this, [this, id = dxc_press_] {
+        if (dxc_press_ == id) release_dxc_test ();
+      });
+    });
+    connect (test, &QPushButton::released, this, &Configuration::impl::release_dxc_test);
+    connect (this, &QDialog::finished, this, &Configuration::impl::release_dxc_test);
+    connect (qApp, &QApplication::focusChanged, this, [this] (QWidget *, QWidget * next) {
+      if (next != ui_->test_PTT_push_button) release_dxc_test ();
+    });
+    connect (qApp, &QGuiApplication::applicationStateChanged, this, [this] (Qt::ApplicationState state) {
+      if (state != Qt::ApplicationActive) release_dxc_test ();
+    });
     ui_->soundcard_group_box->setTitle (tr ("Receive only · TX disabled"));
 #endif
   }
@@ -4620,6 +4664,11 @@ void Configuration::impl::set_rig_invariants ()
                                                 || !ui_->PTT_RTS_radio_button->isEnabled ()
                                                 || !ui_->PTT_RTS_radio_button->isChecked ()));
     }
+#ifdef DXC_WINDOWS_RX
+  ui_->test_PTT_push_button->setVisible (rig == "DX Lab Suite Commander");
+  ui_->test_PTT_push_button->setEnabled (rig_active_ && rig == "DX Lab Suite Commander"
+    && ptt_method == TransceiverFactory::PTT_method_CAT);
+#endif
   ui_->mode_group_box->setEnabled (WSJT_RIG_NONE_CAN_SPLIT
                                    || TransceiverFactory::basic_transceiver_name_ != rig);
   ui_->split_operation_group_box->setEnabled (WSJT_RIG_NONE_CAN_SPLIT
@@ -6270,6 +6319,9 @@ void Configuration::impl::set_test_ptt_state (TestPttState state, QString const&
 
 void Configuration::impl::stop_test_ptt ()
 {
+#ifdef DXC_WINDOWS_RX
+  release_dxc_test ();
+#endif
   if (test_ptt_state_ == TestPttState::Idle) return;
   bool const active = test_ptt_state_ == TestPttState::Active;
   set_test_ptt_state (TestPttState::Idle);
@@ -7559,6 +7611,18 @@ bool Configuration::impl::open_rig (bool force, bool wait_for_hardware_simplex)
           cached_rig_state_.receive_policy (receive_policy);
           cached_rig_state_.receive_context (receive_context);
 
+#ifdef DXC_WINDOWS_RX
+          if (auto commander = qobject_cast<DXLabSuiteCommanderTransceiver *> (rig.get ()))
+            {
+              rig_connections_ << connect (this, &Configuration::impl::dxcPtGesture, commander,
+                                            &DXLabSuiteCommanderTransceiver::dxcTestPtt, Qt::QueuedConnection);
+              rig_connections_ << connect (commander, &DXLabSuiteCommanderTransceiver::dxcTestNotice,
+                                            this, [this] (QString message) {
+                ui_->test_PTT_status_label->setText (message);
+                ui_->test_PTT_status_label->show ();
+              }, Qt::QueuedConnection);
+            }
+#endif
           // hook up Configuration transceiver control signals to Transceiver slots
           //
           // these connections cross the thread boundary

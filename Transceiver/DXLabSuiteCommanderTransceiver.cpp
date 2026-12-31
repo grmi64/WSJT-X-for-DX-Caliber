@@ -150,8 +150,49 @@ void DXLabSuiteCommanderTransceiver::do_stop ()
   CAT_TRACE ("stopped");
 }
 
+#ifdef DXC_WINDOWS_RX
+void DXLabSuiteCommanderTransceiver::dxcTestPtt (bool down, qint64 pressed)
+{
+  if (!use_for_ptt_ || !commander_ || !commander_->peerAddress ().isLoopback ()
+      || commander_->state () != QAbstractSocket::ConnectedState)
+    {
+      Q_EMIT dxcTestNotice (tr ("Connect to DXC on this PC using CAT."));
+      return;
+    }
+  auto const elapsed = QDateTime::currentMSecsSinceEpoch () - pressed;
+  if (down && (elapsed < 0 || elapsed > 350 || state ().ptt () || state ().split ()
+               || state ().mode () != DIG_U || !state ().frequency ()))
+    {
+      Q_EMIT dxcTestNotice (tr ("Test blocked. Check DATA, Split off and the current CAT dial."));
+      return;
+    }
+  // Private, one-way test messages. Ordinary CmdTX is never used. DXC
+  // separately requires an armed session, matching dial and live K4 TEST.
+  auto const command = down ? QStringLiteral ("DxcTestHold") : QStringLiteral ("DxcTestEnd");
+  auto const param = [] (QString name, QString value) {
+    return QStringLiteral ("<%1:%2>%3").arg (name).arg (value.size ()).arg (value);
+  };
+  auto fields = param ("gesture", QString::number (pressed));
+  if (down) fields += param ("hz", QString::number (state ().frequency ()));
+  auto const frame = (param ("command", command) + param ("parameters", fields)).toLatin1 ();
+  if (commander_->write (frame) != frame.size ())
+    {
+      commander_->abort ();
+      Q_EMIT dxcTestNotice (tr ("CAT error. Verify RX on the K4 now."));
+      return;
+    }
+  commander_->flush ();
+  Q_EMIT dxcTestNotice (down ? tr ("Test requested. Check TX testing in DXC. Release to stop.")
+                             : tr ("Released. Verify RX in DXC and on the K4."));
+}
+#endif
+
 void DXLabSuiteCommanderTransceiver::do_ptt (bool on)
 {
+#ifdef DXC_WINDOWS_RX
+  // A normal PTT request must never bypass the isolated test control.
+  if (on) throw error {tr ("Normal PTT is disabled in this preview.")};
+#endif
   CAT_TRACE (on << ' ' << state ());
   if (use_for_ptt_)
     {
