@@ -216,7 +216,14 @@ void DXLabSuiteCommanderTransceiver::do_frequency (Frequency f, MODE m, bool /*n
 {
   CAT_TRACE (f << ' ' << state ());
   auto f_string = frequency_to_string (f);
-  if (UNK != m && m != get_mode ())
+  // DXC checks the mode *after* the K4 recalls the destination band.
+  // A DATA reading on the old band cannot establish the new band's mode.
+#ifdef DXC_WINDOWS_RX
+  bool const request_data = m == DIG_U && commander_ && commander_->peerAddress ().isLoopback ();
+#else
+  bool const request_data = false;
+#endif
+  if (UNK != m && (request_data || m != get_mode ()))
     {
       auto m_string = map_mode (m);
       auto params =  ("<xcvrfreq:%1>" + f_string + "<xcvrmode:%2>" + m_string + "<preservesplitanddual:1>Y").arg (f_string.size ()).arg (m_string.size ());

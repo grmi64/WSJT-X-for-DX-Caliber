@@ -31,6 +31,13 @@ publisher's signing credentials.
 
 ## Windows 11 x64 portable preview
 
+For DX Caliber 68.1-catfix.1 and later, use DX Lab Suite Commander on
+127.0.0.1 with the DXC CAT port, Data/Pkt and Split Operation None.
+The Windows receive-only client includes DATA-U on local Commander dial
+changes even when the previous band was already in DATA. DXC checks the
+new dial and changes Main A mode only if needed. Mode None leaves mode
+selection to the radio. Keep Enable Tx, Tune and Test PTT off.
+
 This preview targets Windows 11 x64. Its bundled winpthreads runtime uses
 synchronization APIs unavailable on Windows 7. The standard installer keeps
 its own compatibility checks.
