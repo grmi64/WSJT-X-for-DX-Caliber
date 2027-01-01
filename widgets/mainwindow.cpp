@@ -714,6 +714,92 @@ MainWindow::MainWindow(QDir const& temp_directory,
 #ifdef DXC_WINDOWS_RX
   ui->autoButton->hide ();
   ui->tuneButton->hide ();
+  // Prepare a snapshot, never enter startTx2, change the QSO or key the
+  // rig. A separate DXC authorization is required after the operator review.
+  auto * prepareFt = new QPushButton {tr ("Prepare FT8"), this};
+  prepareFt->setToolTip (tr ("Send one selected FT8 message and Tx audio to DX Caliber for K4 TEST review. No PTT. Halt Tx cancels."));
+  ui->horizontalLayout_2->insertWidget (ui->horizontalLayout_2->indexOf (ui->stopTxButton), prepareFt, 2);
+  struct FtSelection {
+    qint64 id = 0;
+    quint64 dial = 0;
+    int offset = 0;
+    bool even = false;
+    QString message;
+  };
+  auto ft = std::make_shared<FtSelection> ();
+  auto * watchFt = new QTimer {prepareFt};
+  watchFt->setInterval (300);
+  auto cancelFt = [this, ft, watchFt] {
+    if (!ft->id) return;
+    Q_EMIT m_config.dxcFtWatch (ft->id, false);
+    ft->id = 0;
+    watchFt->stop ();
+  };
+  auto readFt = [this] {
+    FtSelection s;
+    if (m_mode != "FT8" || m_specOp != SpecOp::NONE || m_modeEntries.active ()
+        || m_config.split_mode () || m_rigState.split () || m_operatingFrequency.audioOffset ()
+        || m_transmitting || m_tune || m_btxok || g_iptt || m_auto || m_tx_when_ready
+        || m_rigState.ptt () || !m_config.is_transceiver_online () || !m_config.dxc_usb_ready ()) return s;
+    s.dial = m_operatingFrequency.rx ();
+    s.offset = ui->TxFreqSpinBox->value ();
+    s.even = ui->txFirstCheckBox->isChecked ();
+    s.message = expandTxMacros (selectedTxMessage ()).simplified ().toUpper ();
+    return s;
+  };
+  connect (ui->stopTxButton, &QPushButton::clicked, this, cancelFt);
+  connect (&m_config, &Configuration::dxcFtNotice, this,
+           [this] (QString message) {statusBar ()->showMessage (message, 10000);});
+  connect (watchFt, &QTimer::timeout, this, [this, readFt, cancelFt, ft] {
+    auto const current = readFt ();
+    if (current.message != ft->message || current.dial != ft->dial
+        || current.even != ft->even || current.offset != ft->offset
+        || QDateTime::currentMSecsSinceEpoch () - ft->id > 150000)
+      {
+        cancelFt ();
+        return;
+      }
+    Q_EMIT m_config.dxcFtWatch (ft->id, true);
+  });
+  connect (prepareFt, &QPushButton::clicked, this, [this, ft, readFt, cancelFt, watchFt] {
+    cancelFt ();
+    auto const s = readFt ();
+    auto fail = [this] (QString detail) {QMessageBox::information (this, tr ("Prepare FT8"), detail);};
+    if (!m_config.dxc_usb_ready ())
+      return fail (tr ("In Settings → Audio choose the K4 USB test output, Mono and Use this USB output for K4 TEST audio. Use Data/Pkt in Radio."));
+    if (!s.dial)
+      return fail (tr ("Select standard FT8 in receive, local DXC CAT, Main A DATA-A and Split Operation None."));
+    if (s.offset < 200 || s.offset > 3000)
+      return fail (tr ("Choose a Tx audio frequency from 200 to 3000 Hz."));
+    if (s.message.isEmpty () || s.message.size () > 37 || s.message.contains (QRegularExpression ("[^A-Z0-9 /+.?<>-]")))
+      return fail (tr ("Select a valid FT8 message in Tx1 through Tx6."));
+    char input[38], encoded[38] {}, bits[77];
+    int tones[79] {}, i3 = 0, n3 = 0;
+    ba2msg (s.message.toLatin1 (), input);
+    genft8_ (input, &i3, &n3, encoded, bits, tones, (FCL)37, (FCL)37);
+    auto const text = QString::fromLatin1 (encoded, 37).simplified ();
+    if (should_block_generated_transmit (text, false) || text != s.message)
+      return fail (tr ("The FT8 encoder changed or rejected this text. Choose a standard message or up to 13 free-text characters."));
+    QByteArray symbols;
+    for (auto tone : tones) symbols.append (char ('0' + tone));
+    int count = 79, perSymbol = 7680, realAudio = 0, size = count * perSymbol;
+    float bt = 2.f, rate = 48000.f, hz = s.offset, unused = 0.f;
+    QVector<float> wave (size);
+    gen_ft8wave_ (tones, &count, &perSymbol, &bt, &rate, &hz, &unused, wave.data (), &realAudio, &size);
+    QByteArray data;
+    data.reserve (2 * size);
+    for (auto x : wave)
+      {
+        if (!std::isfinite (x) || std::abs (x) > 1.001f) return fail (tr ("Invalid FT8 waveform."));
+        auto const sample = std::lround (1036.f * x);
+        data.append (char (sample & 255));
+        data.append (char ((sample >> 8) & 255));
+      }
+    *ft = s;
+    ft->id = QDateTime::currentMSecsSinceEpoch ();
+    Q_EMIT m_config.dxcFtFrame (ft->id, s.dial, s.offset, s.even, text.toLatin1 (), symbols, data);
+    watchFt->start ();
+  });
 #endif
   ui->pbBestSP->setStatusTip (ui->pbBestSP->accessibleDescription ());
   updateJttySendButton ();

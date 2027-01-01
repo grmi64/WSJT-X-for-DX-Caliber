@@ -38,6 +38,18 @@ changes even when the previous band was already in DATA. DXC checks the
 new dial and changes Main A mode only if needed. Mode None leaves mode
 selection to the radio. Keep Enable Tx and Tune off.
 
+DX Caliber Windows 72.1 adds **Prepare FT8** beside **Halt Tx**.
+Use the same local CAT and USB settings as for the short USB check.
+Choose standard FT8, Tx1 through Tx6, a Tx audio frequency from 200
+to 3000 Hz and the desired even or odd sequence. **Prepare FT8** uses
+the WSJT-X encoder and 48 kHz waveform generator to stage a single
+low-level frame for review in DXC. No radio command is sent by this
+button. Changing the selection or pressing **Halt Tx** cancels the
+offer. Follow the DXC 72.1 bench guide to authorize one K4 TEST cycle.
+Keep DXC in front and stay at the physical radio with KEY OUT and all
+keyed accessories isolated. Use STOP TX or Escape in DXC to interrupt.
+Verify RX at the K4. No repeats, normal PTT, Tune or live transmission.
+
 Windows 70.1 pairs with the Windows 7.1 companion. In Settings → Audio,
 select the K4 USB output, Mono and the K4 TEST audio checkbox. Apply
 settings. Use the DXC guide before arming a WSJT-X audio test. Hold

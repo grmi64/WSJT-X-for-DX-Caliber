@@ -31,9 +31,14 @@ public:
   void dxcTestPtt (bool down, qint64 pressed);
   void dxcAudioRoute (QString output);
   void dxcAudioHold (qint64 pressed);
+  void dxcFtFrame (qint64 created, quint64 dial, int offset, bool even,
+                   QByteArray message, QByteArray tones, QByteArray samples);
+  void dxcFtWatch (qint64 created, bool valid);
+  Q_SIGNAL void dxcFtNotice (QString);
 private:
   void dxcGesture (bool down, qint64 pressed, bool audio);
   QString dxc_output_;
+  qint64 dxc_frame_ = 0;
 public:
   Q_SIGNAL void dxcTestNotice (QString message);
 #endif

@@ -107,6 +107,10 @@ public:
   QAudioDeviceInfo const& audio_input_device () const;
 #ifdef DXC_WINDOWS_RX
   int dxc_input () const;
+  bool dxc_usb_ready () const;
+  Q_SIGNAL void dxcFtFrame (qint64, quint64, int, bool, QByteArray, QByteArray, QByteArray);
+  Q_SIGNAL void dxcFtWatch (qint64, bool);
+  Q_SIGNAL void dxcFtNotice (QString);
 #endif
   AudioDevice::Channel audio_input_channel () const;
   QAudioDeviceInfo const& audio_output_device () const;

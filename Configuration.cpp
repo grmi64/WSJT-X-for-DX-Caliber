@@ -1341,6 +1341,7 @@ bool Configuration::is_active () const {return m_->isVisible ();}
 QAudioDeviceInfo const& Configuration::audio_input_device () const {return m_->audio_input_device_;}
 #ifdef DXC_WINDOWS_RX
 int Configuration::dxc_input () const {return m_->dxc_input_;}
+bool Configuration::dxc_usb_ready () const {return !m_->dxc_route ().isEmpty ();}
 #endif
 AudioDevice::Channel Configuration::audio_input_channel () const {return m_->audio_input_channel_;}
 QAudioDeviceInfo const& Configuration::audio_output_device () const {return m_->audio_output_device_;}
@@ -7674,6 +7675,12 @@ bool Configuration::impl::open_rig (bool force, bool wait_for_hardware_simplex)
 #ifdef DXC_WINDOWS_RX
           if (auto commander = qobject_cast<DXLabSuiteCommanderTransceiver *> (rig.get ()))
             {
+              rig_connections_ << connect (self_, &Configuration::dxcFtFrame, commander,
+                                            &DXLabSuiteCommanderTransceiver::dxcFtFrame, Qt::QueuedConnection);
+              rig_connections_ << connect (self_, &Configuration::dxcFtWatch, commander,
+                                            &DXLabSuiteCommanderTransceiver::dxcFtWatch, Qt::QueuedConnection);
+              rig_connections_ << connect (commander, &DXLabSuiteCommanderTransceiver::dxcFtNotice,
+                                            self_, &Configuration::dxcFtNotice, Qt::QueuedConnection);
               rig_connections_ << connect (this, &Configuration::impl::dxcRouteChanged, commander,
                                             &DXLabSuiteCommanderTransceiver::dxcAudioRoute, Qt::QueuedConnection);
               rig_connections_ << connect (this, &Configuration::impl::dxcToneGesture, commander,

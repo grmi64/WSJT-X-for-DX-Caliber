@@ -146,6 +146,7 @@ void DXLabSuiteCommanderTransceiver::do_stop ()
 {
 #ifdef DXC_WINDOWS_RX
   dxc_output_.clear ();
+  dxc_frame_ = 0;
 #endif
   if (commander_)
     {
@@ -168,10 +169,60 @@ void DXLabSuiteCommanderTransceiver::dxcAudioRoute (QString output)
   auto const encoded = output.toUtf8 ().toBase64 ();
   if (encoded.size () > 216) output.clear ();
   if (output == dxc_output_) return;
+  dxc_frame_ = 0;
   dxc_output_ = output;
   auto const value = output.isEmpty () ? QByteArray {} : encoded;
   auto const field = QByteArray ("<output:") + QByteArray::number (value.size ()) + ">" + value;
   auto const frame = QByteArray ("<command:13>DxcAudioRoute<parameters:") + QByteArray::number (field.size ()) + ">" + field;
+  if (commander_->write (frame) != frame.size ()) commander_->abort ();
+  else commander_->flush ();
+}
+
+// Stage exactly one generated waveform on the existing verified loopback
+// connection. No normal PTT, GET/SET or decoder automation can arm it.
+namespace {
+  QByteArray testField (QByteArray name, QByteArray value)
+  {
+    return "<" + name + ":" + QByteArray::number (value.size ()) + ">" + value;
+  }
+}
+void DXLabSuiteCommanderTransceiver::dxcFtFrame (qint64 created, quint64 dial, int offset, bool even,
+                                                QByteArray message, QByteArray tones, QByteArray samples)
+{
+  auto const age = QDateTime::currentMSecsSinceEpoch () - created;
+  if (!commander_ || !commander_->peerAddress ().isLoopback () || !use_for_ptt_
+      || commander_->state () != QAbstractSocket::ConnectedState || dxc_output_.isEmpty ()
+      || age < 0 || age > 1000 || state ().ptt () || state ().split ()
+      || state ().mode () != DIG_U || !dial || dial != state ().frequency ()
+      || message.isEmpty () || message.size () > 37 || tones.size () != 79
+      || samples.size () != 606720 * 2 || offset < 200 || offset > 3000)
+    {
+      Q_EMIT dxcFtNotice (tr ("Check local DXC CAT, USB test output, Main A DATA-A and Split off."));
+      return;
+    }
+  auto const params = testField ("id", QByteArray::number (created))
+    + testField ("hz", QByteArray::number (dial)) + testField ("offset", QByteArray::number (offset))
+    + testField ("even", even ? "1" : "0") + testField ("text", message.toBase64 ())
+    + testField ("tones", tones);
+  auto const frame = testField ("command", "DxcFtFrame") + testField ("parameters", params) + samples;
+  if (commander_->write (frame) != frame.size ())
+    {
+      commander_->abort ();
+      Q_EMIT dxcFtNotice (tr ("CAT disconnected. Check DXC and prepare again."));
+      return;
+    }
+  dxc_frame_ = created;
+  commander_->flush ();
+  Q_EMIT dxcFtNotice (tr ("Check %1 at %2 Hz in DXC → Transmit readiness. No PTT requested.")
+                      .arg (QString::fromLatin1 (message)).arg (offset));
+}
+
+void DXLabSuiteCommanderTransceiver::dxcFtWatch (qint64 created, bool valid)
+{
+  if (!dxc_frame_ || created != dxc_frame_ || !commander_) return;
+  auto const frame = testField ("command", valid ? "DxcFtWatch" : "DxcFtCancel")
+    + testField ("parameters", testField ("id", QByteArray::number (created)));
+  if (!valid) dxc_frame_ = 0;
   if (commander_->write (frame) != frame.size ()) commander_->abort ();
   else commander_->flush ();
 }
