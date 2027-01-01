@@ -989,6 +989,19 @@ private:
   QComboBox * dxc_source_ = nullptr;
   int dxc_input_ = 0;
   qint64 dxc_press_ = 0;
+  QPushButton * dxc_tone_ = nullptr;
+  QCheckBox * dxc_allow_usb_ = nullptr;
+  QString dxc_saved_output_;
+  Q_SIGNAL void dxcRouteChanged (QString output);
+  Q_SIGNAL void dxcToneGesture (qint64 pressed);
+  QString dxc_route () const
+  {
+    if (dxc_saved_output_.isEmpty () || audio_output_device_.isNull ()
+        || audio_output_device_.deviceName () != dxc_saved_output_
+        || audio_output_channel_ != AudioDevice::Mono || data_mode_ != data_mode_data)
+      return {};
+    return dxc_saved_output_;
+  }
   Q_SIGNAL void dxcPtGesture (bool down, qint64 pressed);
   void release_dxc_test ()
   {
@@ -996,6 +1009,7 @@ private:
     Q_EMIT dxcPtGesture (false, dxc_press_);
     dxc_press_ = 0;
     ui_->test_PTT_push_button->setDown (false);
+    dxc_tone_->setDown (false);
   }
 #endif
   bool restart_sound_output_device_;
@@ -2506,12 +2520,24 @@ Configuration::impl::impl (Configuration * self, QNetworkAccessManager * network
       ui_->sound_input_combo_box->setEnabled (!index);
       ui_->sound_input_channel_combo_box->setEnabled (!index);
     });
+    dxc_allow_usb_ = new QCheckBox (tr ("Use this USB output for K4 TEST audio"), ui_->soundcard_group_box);
+    dxc_allow_usb_->setToolTip (tr ("Choose the K4 USB AUDIO CODEC, Mono. Confirm TEST on the K4 and arm one audio test in DXC."));
+    ui_->gridLayout_6->addWidget (dxc_allow_usb_, ui_->gridLayout_6->rowCount (), 0, 1, 5);
+    connect (ui_->sound_output_combo_box, QOverload<int>::of (&QComboBox::activated), this, [this] (int) {
+      dxc_allow_usb_->setChecked (false);
+    });
+    ui_->sound_output_label->setText (tr ("USB test output"));
     auto test = ui_->test_PTT_push_button;
+    dxc_tone_ = new QPushButton (tr ("Test TX audio"), test->parentWidget ());
+    dxc_tone_->setAutoDefault (false);
+    dxc_tone_->setAutoRepeat (false);
+    dxc_tone_->setToolTip (tr ("Hold for one short USB tone after arming WSJT-X audio in DXC. Stay at the K4 in TEST. Isolate KEY OUT equipment."));
+    ui_->horizontalLayout_11->addWidget (dxc_tone_);
     test->setCheckable (false);
     test->setAutoRepeat (false);
     test->setAutoDefault (false);
-    test->setToolTip (tr ("Arm one WSJT-X test in DX Caliber 69.1 first. Hold for up to 2 seconds. K4 TEST still keys KEY OUT. Isolate downstream gear."));
-    connect (test, &QPushButton::pressed, this, [this] {
+    test->setToolTip (tr ("Arm one silent WSJT-X test in DX Caliber first. Hold for up to 2 seconds. K4 TEST still keys KEY OUT. Isolate downstream gear."));
+    auto press_test = [this] (bool audio) {
       auto const params = gather_rig_data ();
       auto label = ui_->test_PTT_status_label;
       label->show ();
@@ -2527,21 +2553,32 @@ Configuration::impl::impl (Configuration * self, QNetworkAccessManager * network
           label->setText (tr ("Apply local DX Lab Suite Commander, CAT, Data/Pkt and Split None first."));
           return;
         }
+      if (audio && (dxc_route ().isEmpty () || !dxc_allow_usb_->isChecked ()
+                    || ui_->sound_output_combo_box->currentData ().value<audio_info_type> ().first.deviceName () != dxc_route ()
+                    || ui_->sound_output_channel_combo_box->currentIndex () != int (AudioDevice::Mono)))
+        {
+          label->setText (tr ("In Audio select the K4 USB output and Mono, check K4 TEST audio, then apply settings."));
+          return;
+        }
       dxc_press_ = QDateTime::currentMSecsSinceEpoch ();
-      Q_EMIT dxcPtGesture (true, dxc_press_);
+      if (audio) Q_EMIT dxcToneGesture (dxc_press_);
+      else Q_EMIT dxcPtGesture (true, dxc_press_);
       QTimer::singleShot (2000, this, [this, id = dxc_press_] {
         if (dxc_press_ == id) release_dxc_test ();
       });
-    });
+    };
+    connect (test, &QPushButton::pressed, this, [press_test] { press_test (false); });
+    connect (dxc_tone_, &QPushButton::pressed, this, [press_test] { press_test (true); });
+    connect (dxc_tone_, &QPushButton::released, this, &Configuration::impl::release_dxc_test);
     connect (test, &QPushButton::released, this, &Configuration::impl::release_dxc_test);
     connect (this, &QDialog::finished, this, &Configuration::impl::release_dxc_test);
     connect (qApp, &QApplication::focusChanged, this, [this] (QWidget *, QWidget * next) {
-      if (next != ui_->test_PTT_push_button) release_dxc_test ();
+      if (next != ui_->test_PTT_push_button && next != dxc_tone_) release_dxc_test ();
     });
     connect (qApp, &QGuiApplication::applicationStateChanged, this, [this] (Qt::ApplicationState state) {
       if (state != Qt::ApplicationActive) release_dxc_test ();
     });
-    ui_->soundcard_group_box->setTitle (tr ("Receive only · TX disabled"));
+    ui_->soundcard_group_box->setTitle (tr ("Soundcard · K4 TEST audio only"));
 #endif
   }
 
@@ -3498,6 +3535,7 @@ void Configuration::impl::initialize_models ()
   }
 #ifdef DXC_WINDOWS_RX
   dxc_source_->setCurrentIndex (dxc_input_);
+  dxc_allow_usb_->setChecked (!dxc_saved_output_.isEmpty () && dxc_saved_output_ == audio_output_device_.deviceName ());
 #endif
   auto pal = ui_->callsign_line_edit->palette ();
   if (my_callsign_.isEmpty ())
@@ -3757,6 +3795,7 @@ void Configuration::impl::read_settings ()
   int const recommended = settings_->value ("SoundInName").toString ().isEmpty ()
     && !DxcReceive::endpoint ().isEmpty () ? 1 : 0;
   dxc_input_ = settings_->value ("DxcInputV1", recommended).toInt ();
+  dxc_saved_output_ = settings_->value ("DxcUsbTestOutputV1").toString ();
   if (dxc_input_ < 0 || dxc_input_ > 2) dxc_input_ = 0;
 #endif
   if (!use_default_geometry_)
@@ -4244,6 +4283,7 @@ void Configuration::impl::write_settings ()
   settings_->setValue ("MyCall", my_callsign_);
 #ifdef DXC_WINDOWS_RX
   settings_->setValue ("DxcInputV1", dxc_input_);
+  settings_->setValue ("DxcUsbTestOutputV1", dxc_saved_output_);
 #endif
   settings_->setValue ("MyGrid", my_grid_);
   if (have_home_coordinates_)
@@ -4665,6 +4705,7 @@ void Configuration::impl::set_rig_invariants ()
                                                 || !ui_->PTT_RTS_radio_button->isChecked ()));
     }
 #ifdef DXC_WINDOWS_RX
+  dxc_tone_->setVisible (rig == "DX Lab Suite Commander");
   ui_->test_PTT_push_button->setVisible (rig == "DX Lab Suite Commander");
   ui_->test_PTT_push_button->setEnabled (rig_active_ && rig == "DX Lab Suite Commander"
     && ptt_method == TransceiverFactory::PTT_method_CAT);
@@ -4835,6 +4876,21 @@ bool Configuration::impl::validate ()
       return false;
     }
 
+#ifdef DXC_WINDOWS_RX
+  if (dxc_allow_usb_->isChecked ())
+    {
+      auto const out = ui_->sound_output_combo_box->currentData ().value<audio_info_type> ().first;
+      auto const usb = QRegularExpression (QStringLiteral ("USB[ _-]*AUDIO[ _-]*CODEC|ELECRAFT|\\bK4(?:D|HD)?\\b"),
+                                           QRegularExpression::CaseInsensitiveOption);
+      if (out.isNull () || !usb.match (out.deviceName ()).hasMatch ()
+          || ui_->sound_output_channel_combo_box->currentIndex () != int (AudioDevice::Mono))
+        {
+          find_tab (ui_->sound_output_combo_box);
+          MessageBox::information_message (this, tr ("Select the K4 USB AUDIO CODEC output and Mono, or uncheck K4 TEST audio."));
+          return false;
+        }
+    }
+#endif
   if (ui_->sound_output_combo_box->currentIndex () < 0
       && next_audio_output_device_.isNull ())
     {
@@ -5207,6 +5263,10 @@ void Configuration::impl::accept ()
   tune_watchdog_time_ = ui_->tune_watchdog_spin_box->value ();
   TX_messages_ = ui_->TX_messages_check_box->isChecked ();
   data_mode_ = static_cast<DataMode> (ui_->TX_mode_button_group->checkedId ());
+#ifdef DXC_WINDOWS_RX
+  dxc_saved_output_ = dxc_allow_usb_->isChecked () ? audio_output_device_.deviceName () : QString {};
+  Q_EMIT dxcRouteChanged (dxc_route ());
+#endif
   auto const previous_mode_control = radio_mode_policy_.state ();
   radio_mode_policy_.configure (configured_mode ());
   notify_mode_control (previous_mode_control);
@@ -7614,6 +7674,10 @@ bool Configuration::impl::open_rig (bool force, bool wait_for_hardware_simplex)
 #ifdef DXC_WINDOWS_RX
           if (auto commander = qobject_cast<DXLabSuiteCommanderTransceiver *> (rig.get ()))
             {
+              rig_connections_ << connect (this, &Configuration::impl::dxcRouteChanged, commander,
+                                            &DXLabSuiteCommanderTransceiver::dxcAudioRoute, Qt::QueuedConnection);
+              rig_connections_ << connect (this, &Configuration::impl::dxcToneGesture, commander,
+                                            &DXLabSuiteCommanderTransceiver::dxcAudioHold, Qt::QueuedConnection);
               rig_connections_ << connect (this, &Configuration::impl::dxcPtGesture, commander,
                                             &DXLabSuiteCommanderTransceiver::dxcTestPtt, Qt::QueuedConnection);
               rig_connections_ << connect (commander, &DXLabSuiteCommanderTransceiver::dxcTestNotice,
@@ -7736,6 +7800,9 @@ bool Configuration::impl::open_rig (bool force, bool wait_for_hardware_simplex)
           rig_active_ = true;
           LOG_TRACE ("emitting startup_transceiver");
           Q_EMIT start_transceiver (++transceiver_command_number_); // start rig on its thread
+#ifdef DXC_WINDOWS_RX
+          Q_EMIT dxcRouteChanged (dxc_route ());
+#endif
           if(is_tci_) rig_params_ = gather_rig_data ();
           result = true;
         }

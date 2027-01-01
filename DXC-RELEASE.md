@@ -38,6 +38,15 @@ changes even when the previous band was already in DATA. DXC checks the
 new dial and changes Main A mode only if needed. Mode None leaves mode
 selection to the radio. Keep Enable Tx and Tune off.
 
+Windows 70.1 pairs with the Windows 7.1 companion. In Settings → Audio,
+select the K4 USB output, Mono and the K4 TEST audio checkbox. Apply
+settings. Use the DXC guide before arming a WSJT-X audio test. Hold
+**Test TX audio** in Settings → Radio. The companion supplies one
+period of a fixed sine to the verified local DXC path. DXC owns the
+one-second envelope, the USB output and the K4 TEST checks. A silent
+**Test PTT** requires its own arm. Never operate unattended. Keep TEST
+on and isolate downstream equipment throughout the checks.
+
 Windows 69.1 adds a dedicated test gesture for local DXC only. Keep the
 radio in TEST, isolate KEY OUT equipment and arm one WSJT-X test in DXC.
 Hold Settings → Radio → Test PTT briefly, then verify RX on the K4.

@@ -29,6 +29,12 @@ public:
 #ifdef DXC_WINDOWS_RX
   // An explicit, momentary DXC test gesture. Never enter the normal PTT path.
   void dxcTestPtt (bool down, qint64 pressed);
+  void dxcAudioRoute (QString output);
+  void dxcAudioHold (qint64 pressed);
+private:
+  void dxcGesture (bool down, qint64 pressed, bool audio);
+  QString dxc_output_;
+public:
   Q_SIGNAL void dxcTestNotice (QString message);
 #endif
 

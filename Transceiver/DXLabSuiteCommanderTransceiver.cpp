@@ -8,6 +8,10 @@
 #include <QLocale>
 #include <QThread>
 #include <QDateTime>
+#ifdef DXC_WINDOWS_RX
+#include <cmath>
+#include <QtEndian>
+#endif
 
 #include "qt_helpers.hpp"
 #include "Network/NetworkServerLookup.hpp"
@@ -140,6 +144,9 @@ int DXLabSuiteCommanderTransceiver::do_start ()
 
 void DXLabSuiteCommanderTransceiver::do_stop ()
 {
+#ifdef DXC_WINDOWS_RX
+  dxc_output_.clear ();
+#endif
   if (commander_)
     {
       commander_->close ();
@@ -151,7 +158,40 @@ void DXLabSuiteCommanderTransceiver::do_stop ()
 }
 
 #ifdef DXC_WINDOWS_RX
+// The companion supplies one period of a fixed 1 kHz sine at -30 dBFS.
+// DXC validates the exact PCM, applies a short envelope and owns the USB
+// handle. There is no general audio stream or new ordinary TX path.
+void DXLabSuiteCommanderTransceiver::dxcAudioRoute (QString output)
+{
+  if (!commander_ || !commander_->peerAddress ().isLoopback ()
+      || commander_->state () != QAbstractSocket::ConnectedState || !use_for_ptt_) return;
+  auto const encoded = output.toUtf8 ().toBase64 ();
+  if (encoded.size () > 216) output.clear ();
+  if (output == dxc_output_) return;
+  dxc_output_ = output;
+  auto const value = output.isEmpty () ? QByteArray {} : encoded;
+  auto const field = QByteArray ("<output:") + QByteArray::number (value.size ()) + ">" + value;
+  auto const frame = QByteArray ("<command:13>DxcAudioRoute<parameters:") + QByteArray::number (field.size ()) + ">" + field;
+  if (commander_->write (frame) != frame.size ()) commander_->abort ();
+  else commander_->flush ();
+}
+
+void DXLabSuiteCommanderTransceiver::dxcAudioHold (qint64 pressed)
+{
+  if (dxc_output_.isEmpty ())
+    {
+      Q_EMIT dxcTestNotice (tr ("Choose your USB output and enable K4 TEST audio in Settings > Audio."));
+      return;
+    }
+  dxcGesture (true, pressed, true);
+}
+
 void DXLabSuiteCommanderTransceiver::dxcTestPtt (bool down, qint64 pressed)
+{
+  dxcGesture (down, pressed, false);
+}
+
+void DXLabSuiteCommanderTransceiver::dxcGesture (bool down, qint64 pressed, bool audio)
 {
   if (!use_for_ptt_ || !commander_ || !commander_->peerAddress ().isLoopback ()
       || commander_->state () != QAbstractSocket::ConnectedState)
@@ -168,12 +208,24 @@ void DXLabSuiteCommanderTransceiver::dxcTestPtt (bool down, qint64 pressed)
     }
   // Private, one-way test messages. Ordinary CmdTX is never used. DXC
   // separately requires an armed session, matching dial and live K4 TEST.
-  auto const command = down ? QStringLiteral ("DxcTestHold") : QStringLiteral ("DxcTestEnd");
+  auto const command = audio ? QStringLiteral ("DxcAudioHold")
+                             : down ? QStringLiteral ("DxcTestHold") : QStringLiteral ("DxcTestEnd");
   auto const param = [] (QString name, QString value) {
     return QStringLiteral ("<%1:%2>%3").arg (name).arg (value.size ()).arg (value);
   };
   auto fields = param ("gesture", QString::number (pressed));
   if (down) fields += param ("hz", QString::number (state ().frequency ()));
+  if (audio)
+    {
+      QByteArray pcm;
+      for (int i = 0; i < 48; ++i)
+        {
+          auto const sample = qToLittleEndian<qint16> (static_cast<qint16> (
+            std::lround (1036. * std::sin (6.283185307179586 * i / 48.))));
+          pcm.append (reinterpret_cast<char const *> (&sample), sizeof sample);
+        }
+      fields += param ("pcm", QString::fromLatin1 (pcm.toBase64 ()));
+    }
   auto const frame = (param ("command", command) + param ("parameters", fields)).toLatin1 ();
   if (commander_->write (frame) != frame.size ())
     {
